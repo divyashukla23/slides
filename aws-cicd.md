@@ -2,64 +2,68 @@
 
 ## 1. Project Overview
 
-This project demonstrates how to build a CI/CD pipeline using AWS Developer Tools.
+This project demonstrates how to build and deploy a simple web application using AWS CI/CD services.
 
-The objective is to automate the process of taking application source code from a repository, building it, and deploying it to an Amazon EC2 instance.
+The application is hosted on an Amazon EC2 instance using Apache HTTP Server. AWS services are used to store source code, build the application, store build artifacts, and deploy the application.
 
 ### AWS Services Used
 
-1. **AWS CodeCommit** – Source code management.
-2. **AWS CodeBuild** – Application build and testing.
-3. **AWS CodeDeploy** – Application deployment.
-4. **AWS CodePipeline** – End-to-end workflow automation.
-5. **Amazon EC2** – Application hosting.
-6. **Amazon S3** – Stores build artifacts.
+| AWS Service | Purpose |
+|---|---|
+| AWS CodeCommit | Source code repository |
+| AWS CodeBuild | Build the application |
+| Amazon S3 | Store build artifacts |
+| AWS CodeDeploy | Deploy the application to EC2 |
+| AWS CodePipeline | Automate the complete CI/CD workflow |
+| Amazon EC2 | Host the web application |
+| AWS IAM | Manage permissions and roles |
 
 **AWS Region:** US East (Ohio) – `us-east-2`
 
-## 2. Architecture
+---
+
+## 2. Project Architecture
 
 ```text
-             Developer
-                 |
-                 v
-          AWS CodeCommit
-           Source Code
-                 |
-                 v
-           AWS CodeBuild
-          Build and Test
-                 |
-                 v
-           Amazon S3
-          Build Artifact
-                 |
-                 v
-           AWS CodeDeploy
-           Deployment
-                 |
-                 v
-             Amazon EC2
-          Apache Web Server
-                 |
-                 v
-           Live Web Application
+Developer
+   |
+   v
+AWS CodeCommit
+   |
+   v
+AWS CodeBuild
+   |
+   v
+Amazon S3
+(Build Artifact)
+   |
+   v
+AWS CodeDeploy
+   |
+   v
+Amazon EC2
+(Amazon Linux 2023)
+   |
+   v
+Apache HTTP Server
+   |
+   v
+Web Application
 ```
 
-AWS CodePipeline will later coordinate these stages automatically.
+AWS CodePipeline will be configured later to automate this complete workflow.
 
-## 3. Step 1 – Create CodeCommit Repository
+---
 
-Created an AWS CodeCommit repository.
+## 3. Source Code – AWS CodeCommit
+
+### Repository Details
 
 | Configuration | Value |
 |---|---|
 | Repository name | `aws-cicd-demo` |
-| Description | My first AWS CI/CD project |
-| Region | `us-east-2` |
 | Branch | `main` |
-
-The repository stores the application source code and deployment configuration files.
+| Region | `us-east-2` |
 
 ### Project Structure
 
@@ -77,37 +81,11 @@ aws-cicd-demo/
 
 ### index.html
 
-The HTML file contains the sample website that will be deployed to EC2.
-
-```html
-<!DOCTYPE html>
-<html>
-<head>
-    <title>AWS CI/CD Demo</title>
-</head>
-
-<body>
-    <h1>Welcome to AWS CI/CD Demo!</h1>
-
-    <h2>Application deployed successfully.</h2>
-
-    <p>This application is deployed using:</p>
-
-    <ul>
-        <li>AWS CodeCommit</li>
-        <li>AWS CodeBuild</li>
-        <li>AWS CodeDeploy</li>
-        <li>AWS CodePipeline</li>
-    </ul>
-
-    <p>Version: 1.0</p>
-</body>
-</html>
-```
+The main web page displayed after successful deployment.
 
 ### buildspec.yml
 
-This file defines the commands executed by CodeBuild.
+Defines the build instructions executed by AWS CodeBuild.
 
 ```yaml
 version: 0.2
@@ -139,7 +117,7 @@ artifacts:
 
 ### appspec.yml
 
-This file defines the deployment instructions for CodeDeploy.
+Defines how AWS CodeDeploy deploys the application to the EC2 instance.
 
 ```yaml
 version: 0.0
@@ -164,6 +142,8 @@ hooks:
 
 ### scripts/install.sh
 
+Installs Apache HTTP Server.
+
 ```bash
 #!/bin/bash
 
@@ -174,6 +154,8 @@ echo "Apache installation completed"
 
 ### scripts/start.sh
 
+Enables and starts Apache.
+
 ```bash
 #!/bin/bash
 
@@ -183,138 +165,134 @@ systemctl restart httpd
 echo "Apache server started"
 ```
 
-## 4. Step 2 – Create CodeBuild Project
+---
 
-Created a CodeBuild project connected to the CodeCommit repository.
+## 4. AWS CodeBuild Configuration
+
+### Build Project Details
 
 | Configuration | Value |
 |---|---|
-| Project name | `aws-cicd-build` |
+| Build project | `my-cb` |
 | Source provider | AWS CodeCommit |
 | Repository | `aws-cicd-demo` |
 | Branch | `main` |
 | Build specification | `buildspec.yml` |
-| Environment | Managed Linux build environment |
+| Environment | Managed Linux environment |
 | Service role | `codebuild-aws-cicd-role` |
 
 ### Build Process
 
-CodeBuild performs the following operations:
+CodeBuild reads the source code from CodeCommit and executes the commands defined in `buildspec.yml`.
 
-1. Downloads source code from CodeCommit.
-2. Reads `buildspec.yml`.
-3. Executes the configured build commands.
-4. Collects the application files as artifacts.
-5. Stores the build output in Amazon S3.
+The build process includes:
 
-### Expected Build Phases
+1. Install phase
+2. Pre-build phase
+3. Build phase
+4. Post-build phase
+5. Artifact packaging
 
-- INSTALL
-- PRE_BUILD
-- BUILD
-- POST_BUILD
+### Build Artifacts
 
-The standalone build was configured to produce an S3 artifact for the deployment stage.
+The output artifact contains:
 
-## 5. Step 3 – Launch EC2 Instance
+- `index.html`
+- `appspec.yml`
+- `scripts/`
 
-Created an EC2 instance to host the application.
+These files are packaged for deployment.
+
+---
+
+## 5. Amazon S3 – Artifact Storage
+
+Amazon S3 stores the application build artifact generated by CodeBuild.
+
+### S3 Configuration
+
+| Configuration | Value |
+|---|---|
+| Bucket name | `aws-build-artifact` |
+| Artifact name configured | `aws-build.zip` |
+| Folder visible in bucket | `aws-build/` |
+| Region | `us-east-2` |
+
+The S3 bucket contains the application files and a build output object named `aws-build` (approximately 1.1 KB in the console).
+
+The object should be verified as a ZIP archive before using it as the CodeDeploy revision.
+
+---
+
+## 6. Amazon EC2 – Web Server
+
+An EC2 instance is used to host the application.
+
+### EC2 Configuration
 
 | Configuration | Value |
 |---|---|
 | Instance name | `aws-cicd-web-server` |
-| AMI | Amazon Linux 2023 |
+| Operating system | Amazon Linux 2023 |
 | Instance type | `t3.micro` |
 | Region | `us-east-2` |
 | Web server | Apache HTTP Server |
+| Instance IAM role | `EC2-CodeDeploy-Role` |
 
-### Security Group Configuration
+### Security Group
 
-| Type | Port | Source |
-|---|---:|---|
-| SSH | 22 | My IP |
-| HTTP | 80 | Anywhere IPv4 |
+| Type | Port | Purpose |
+|---|---|---|
+| SSH | 22 | Remote server access |
+| HTTP | 80 | Access the web application |
 
-HTTP access allows users to access the deployed website through a browser.
+### CodeDeploy Agent Installation
 
-### EC2 IAM Role
+The CodeDeploy agent is required on the EC2 instance to receive and execute deployment instructions.
 
-Created an EC2 instance role named:
-
-`EC2-CodeDeploy-Role`
-
-The role was intended to provide access to the deployment artifacts in S3.
-
-## 6. Step 4 – Install CodeDeploy Agent
-
-Connected to the EC2 instance using EC2 Instance Connect.
-
-Updated the packages:
+Installation commands:
 
 ```bash
 sudo dnf update -y
-```
-
-Installed prerequisites:
-
-```bash
 sudo dnf install ruby wget -y
-```
 
-Downloaded the CodeDeploy installer for the Ohio region:
-
-```bash
 cd /home/ec2-user
 
 wget https://aws-codedeploy-us-east-2.s3.us-east-2.amazonaws.com/latest/install
-```
 
-Installed the agent:
-
-```bash
 chmod +x ./install
 
 sudo ./install auto
-```
 
-Enabled and started the service:
-
-```bash
 sudo systemctl enable codedeploy-agent
-
 sudo systemctl start codedeploy-agent
-```
 
-Verified the service:
-
-```bash
 sudo systemctl status codedeploy-agent
 ```
 
-Expected status:
+Expected service status:
 
 ```text
 Active: active (running)
 ```
 
-## 7. Step 5 – Create CodeDeploy IAM Role
+---
 
-Created an IAM service role for CodeDeploy.
+## 7. AWS CodeDeploy Configuration
+
+CodeDeploy is responsible for deploying the application revision from S3 to the EC2 instance.
+
+### IAM Service Role
 
 | Configuration | Value |
 |---|---|
-| Trusted entity | AWS service |
-| Service | CodeDeploy |
 | Role name | `CodeDeploy-Service-Role` |
-| Managed policy | `AWSCodeDeployRole` |
+| AWS managed policy | `AWSCodeDeployRole` |
+| Trusted service | CodeDeploy |
 
-This role allows CodeDeploy to perform deployment operations on supported compute targets.
+**Note:** This is different from the EC2 instance role. The EC2 instance role provides the instance with permissions to access required AWS resources, including the deployment artifact in S3.
 
-**Important:** The CodeDeploy service role and the EC2 instance profile are separate IAM roles.
-
-## 8. Step 6 – Create CodeDeploy Application
-
-Created a CodeDeploy application.
+### CodeDeploy Application
 
 | Configuration | Value |
 |---|---|
@@ -322,148 +300,89 @@ Created a CodeDeploy application.
 | Compute platform | EC2/On-premises |
 | Region | `us-east-2` |
 
-## 9. Step 7 – Create Deployment Group
-
-Created a deployment group inside the CodeDeploy application.
+### Deployment Group
 
 | Configuration | Value |
 |---|---|
-| Application | `aws-cicd-demo` |
 | Deployment group | `aws-cicd-demo-dg` |
 | Service role | `CodeDeploy-Service-Role` |
 | Deployment type | In-place |
 | Environment | Amazon EC2 instances |
-| Instance selection | EC2 tags |
-| Tag key | `Name` |
-| Tag value | `aws-cicd-web-server` |
+| EC2 tag key | `Name` |
+| EC2 tag value | `aws-cicd-web-server` |
 | Deployment configuration | `CodeDeployDefault.AllAtOnce` |
-| Load balancing | Disabled |
+| Load balancer | Disabled |
 
-The deployment group identifies the EC2 instance that will receive the application.
+The deployment group identifies the EC2 instance where the application should be deployed.
 
-## 10. Current Project Progress
+---
 
-| Component | Progress |
+## 8. Current Project Progress
+
+| Task | Status |
 |---|---|
-| CodeCommit repository | Created |
-| Application source files | Prepared |
-| CodeBuild project | Created |
-| EC2 instance | Created |
-| CodeDeploy agent | Installation configured |
-| CodeDeploy IAM role | Created |
-| CodeDeploy application | Created |
-| CodeDeploy deployment group | Created |
-| Manual deployment test | Pending verification |
-| CodePipeline | Not yet configured |
+| Create CodeCommit repository | Completed |
+| Add application source files | Completed |
+| Configure CodeBuild project | Completed |
+| Configure S3 artifact storage | Completed |
+| Create EC2 instance | Completed |
+| Install CodeDeploy agent | Configured; verify agent status |
+| Create CodeDeploy IAM role | Configured |
+| Create CodeDeploy application | Completed |
+| Create deployment group | Completed |
+| Verify S3 ZIP artifact | Pending verification |
+| Perform manual CodeDeploy deployment | Pending |
+| Verify website through public IP | Pending |
+| Configure AWS CodePipeline | Pending |
 
-## 11. Remaining Steps
+---
 
-### Step 8 – Test Manual CodeDeploy Deployment
+## 9. Next Steps
 
-1. Locate the successful CodeBuild artifact in S3.
-2. Open CodeDeploy.
-3. Select `aws-cicd-demo`.
-4. Open `aws-cicd-demo-dg`.
-5. Click Create deployment.
-6. Select the S3 artifact ZIP file.
-7. Start the deployment.
-8. Monitor the deployment status.
+### Step 1: Verify the S3 artifact
 
-Expected result: Deployment status should show `Succeeded`.
+Confirm that `aws-build` is a valid ZIP archive and identify its exact S3 object key.
 
-### Step 9 – Verify the Application
+### Step 2: Verify the CodeDeploy agent
 
-After a successful deployment:
+Check that the CodeDeploy agent is running on the EC2 instance.
 
-1. Open EC2 in AWS Console.
-2. Select `aws-cicd-web-server`.
-3. Copy its Public IPv4 address.
-4. Open the following URL:
+### Step 3: Perform Manual Deployment
+
+Navigate to:
+
+AWS Console → CodeDeploy → Applications → `aws-cicd-demo` → `aws-cicd-demo-dg` → Create deployment.
+
+Select the S3 ZIP artifact as the revision and start deployment.
+
+### Step 4: Verify Deployment
+
+The deployment status should show:
+
+```text
+Succeeded
+```
+
+### Step 5: Test the Web Application
+
+Open the following URL in a browser:
 
 ```text
 http://YOUR_EC2_PUBLIC_IP
 ```
 
-Expected result: The AWS CI/CD demo website should appear in the browser.
+Expected application output:
 
-### Step 10 – Create AWS CodePipeline
+**Welcome to AWS CI/CD Demo!**
 
-Create a pipeline named:
+Application deployed successfully.
 
-`aws-cicd-pipeline`
+### Step 6: Configure AWS CodePipeline
 
-Configure the stages:
-
-| Stage | Provider |
-|---|---|
-| Source | AWS CodeCommit |
-| Build | AWS CodeBuild |
-| Deploy | AWS CodeDeploy |
-
-Connect the existing resources:
-
-- Repository: `aws-cicd-demo`
-- Branch: `main`
-- Build project: `aws-cicd-build`
-- Deployment application: `aws-cicd-demo`
-- Deployment group: `aws-cicd-demo-dg`
-
-Configure the required pipeline service role and artifact store.
-
-### Step 11 – Test Automatic Deployment
-
-1. Modify `index.html`.
-2. Change the website version from `1.0` to `2.0`.
-3. Commit and push the changes to the `main` branch.
-4. Open CodePipeline.
-5. Observe the automatic pipeline execution.
-6. Verify the updated website in the browser.
-
-Expected workflow:
+After successful manual deployment, configure CodePipeline to automate:
 
 ```text
-Developer pushes code
-        |
-        v
-CodeCommit
-        |
-        v
-CodePipeline starts
-        |
-        v
-CodeBuild
-        |
-        v
-Build artifact
-        |
-        v
-CodeDeploy
-        |
-        v
-EC2 application updated
+CodeCommit → CodeBuild → S3 → CodeDeploy
 ```
 
-## 12. Learning Outcomes
-
-After completing this project, you will understand:
-
-1. How source code is stored using AWS CodeCommit.
-2. How CodeBuild automates application builds.
-3. How build artifacts are stored in Amazon S3.
-4. How CodeDeploy deploys applications to EC2.
-5. How IAM roles provide permissions between AWS services.
-6. How CodePipeline automates the complete CI/CD workflow.
-7. How code changes can automatically reach a running application.
-
-## 13. Important Cleanup
-
-After completing the demonstration:
-
-- Delete the CodePipeline if no longer needed.
-- Delete the CodeDeploy deployment group and application if no longer needed.
-- Delete the CodeBuild project if no longer needed.
-- Terminate the EC2 instance.
-- Check for unused S3 artifacts and buckets.
-- Review unused IAM roles and security groups.
-
-Remember that EC2, EBS, S3, and other AWS resources may incur charges even after the demonstration is complete.
+This will complete the end-to-end AWS CI/CD pipeline.
